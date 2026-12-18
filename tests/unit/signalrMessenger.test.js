@@ -27,49 +27,19 @@ function startRecordingServer() {
 }
 
 describe('SignalRMessenger connection options', () => {
-  it('uses WebSockets only and skips negotiate', () => {
+  it('uses WebSockets only', () => {
     const opts = buildHubConnectionOptions()
     assert.equal(opts.transport, signalR.HttpTransportType.WebSockets)
-    assert.equal(opts.skipNegotiation, true)
   })
 
-  it('opens the WebSocket directly without a /negotiate request', async () => {
-    const { server, seen, port } = await startRecordingServer()
-    try {
-      const connection = new signalR.HubConnectionBuilder()
-        .withUrl(`http://127.0.0.1:${port}/messages/messages?x=1`, buildHubConnectionOptions())
-        .withAutomaticReconnect(false)
-        .configureLogging(signalR.LogLevel.None)
-        .build()
-      await assert.rejects(connection.start())
-      assert.ok(seen.some((r) => r.startsWith('UPGRADE ')), `no upgrade in ${seen}`)
-      assert.ok(
-        !seen.some((r) => r.includes('negotiate')),
-        `negotiate was requested: ${seen}`,
-      )
-    } finally {
-      server.close()
-    }
+  // Regression: skipNegotiation leaves connectionId empty (it only comes from the
+  // /negotiate response), so authenticate was sent with ConnectionId "" and the
+  // server could not reply or run the operator verify-token step.
+  it('keeps negotiate enabled (connectionId comes from the negotiate response)', () => {
+    assert.notEqual(buildHubConnectionOptions().skipNegotiation, true)
   })
 
-  it('control: without skipNegotiation the client does request /negotiate', async () => {
-    const { server, seen, port } = await startRecordingServer()
-    try {
-      const connection = new signalR.HubConnectionBuilder()
-        .withUrl(`http://127.0.0.1:${port}/messages/messages`, {
-          transport: signalR.HttpTransportType.WebSockets,
-        })
-        .withAutomaticReconnect(false)
-        .configureLogging(signalR.LogLevel.None)
-        .build()
-      await assert.rejects(connection.start())
-      assert.ok(seen.some((r) => r.includes('negotiate')))
-    } finally {
-      server.close()
-    }
-  })
-
-  it('SignalRMessenger.connect fails with the server error and no negotiate', async () => {
+  it('SignalRMessenger.connect performs /negotiate before the WebSocket', async () => {
     const { server, seen, port } = await startRecordingServer()
     try {
       const messenger = new SignalRMessenger({
@@ -80,7 +50,10 @@ describe('SignalRMessenger connection options', () => {
       await assert.rejects(
         messenger.connect(`http://127.0.0.1:${port}/messages/messages`, 'tok-1'),
       )
-      assert.ok(!seen.some((r) => r.includes('negotiate')), `seen: ${seen}`)
+      assert.ok(
+        seen.some((r) => r === 'POST /messages/messages/negotiate'),
+        `expected a negotiate request, saw: ${seen}`,
+      )
     } finally {
       server.close()
     }

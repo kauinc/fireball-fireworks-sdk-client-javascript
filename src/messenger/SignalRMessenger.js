@@ -7,19 +7,18 @@ const MESSAGE_ACKNOWLEDGE = 'AcknowledgeMessage'
 const RECONNECT_MAX = 7
 
 /**
- * SignalR HTTP options for the hub connection.
+ * SignalR HTTP options for the hub connection (WebSockets only).
  *
- * WebSockets-only + skipNegotiation: without it the client does POST /negotiate
- * and then opens the WebSocket as a second request. Behind a multi-instance
- * load balancer (Cloud Run) the two can land on different instances and the
- * second one answers 404 "connection could not be found on the server".
- * Skipping negotiate leaves a single request, so there is nothing to mismatch.
- * (skipNegotiation is only valid when WebSockets is the sole transport.)
+ * Do NOT set skipNegotiation: the SignalR client only learns its connectionId
+ * from the /negotiate response. Without it connectionId is empty, every request
+ * (authenticate, bets...) goes out with ConnectionId "" and the server cannot
+ * route the reply or the operator verify-token step ("No connections found for
+ * the provided Receivers"). Authorize then hangs on the loading screen in
+ * money/coins modes (fun mode does not authorize, so it would not show it).
  */
 export function buildHubConnectionOptions() {
   return {
     transport: signalR.HttpTransportType.WebSockets,
-    skipNegotiation: true,
   }
 }
 
