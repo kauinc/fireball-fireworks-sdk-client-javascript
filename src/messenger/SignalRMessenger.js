@@ -6,6 +6,23 @@ const MESSAGE_RECEIVE = 'ReceiveMessage'
 const MESSAGE_ACKNOWLEDGE = 'AcknowledgeMessage'
 const RECONNECT_MAX = 7
 
+/**
+ * SignalR HTTP options for the hub connection.
+ *
+ * WebSockets-only + skipNegotiation: without it the client does POST /negotiate
+ * and then opens the WebSocket as a second request. Behind a multi-instance
+ * load balancer (Cloud Run) the two can land on different instances and the
+ * second one answers 404 "connection could not be found on the server".
+ * Skipping negotiate leaves a single request, so there is nothing to mismatch.
+ * (skipNegotiation is only valid when WebSockets is the sole transport.)
+ */
+export function buildHubConnectionOptions() {
+  return {
+    transport: signalR.HttpTransportType.WebSockets,
+    skipNegotiation: true,
+  }
+}
+
 export class SignalRMessenger {
   /**
    * @param {{
@@ -109,9 +126,7 @@ export class SignalRMessenger {
     this._logger.log(`Connecting... server = ${serverUrlFull}`)
 
     const connection = new signalR.HubConnectionBuilder()
-      .withUrl(serverUrlFull, {
-        transport: signalR.HttpTransportType.WebSockets,
-      })
+      .withUrl(serverUrlFull, buildHubConnectionOptions())
       .withAutomaticReconnect(false)
       .configureLogging(signalR.LogLevel.Warning)
       .build()
